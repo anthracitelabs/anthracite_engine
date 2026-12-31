@@ -67,5 +67,6 @@ static const char* fs_src =
     "}\n";
 
 GLRenderer r;
+uint32 selected_tile_index;
 
 #endif
