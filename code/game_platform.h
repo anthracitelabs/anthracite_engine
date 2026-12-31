@@ -127,6 +127,7 @@ typedef struct {
     float x, y, w, h;
     frame Frame;
     float r, g, b, a;
+	uint32 tileset_index;
 } CmdDrawUI;
 
 typedef struct {
