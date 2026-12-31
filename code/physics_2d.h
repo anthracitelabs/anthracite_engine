@@ -29,4 +29,41 @@ moving from unyielding world geometry down to reactive dynamics
 
 */
 
+static void InitializeAABB(AABB* box, v2 center, v2 dimensions)
+{
+	box->center.x = center.x;
+	box->center.y = center.y;
+	box->halfW = dimensions.x;
+	box->halfH = dimensions.y;
+	box->pre_center.x = box->center.x;
+	box->pre_center.y = box->center.y;
+}
+
+
+
+
+
+struct MovingPlatform {
+    float x = 0.0f;
+    float y = 0.0f;
+    float w = 32.0f;
+    float h = 8.0f;
+    float vx = 0.0f;
+    float vy = 0.0f;
+    bool oneWay = false;
+
+    float Left()   const { return x; }
+    float Right()  const { return x + w; }
+    float Top()    const { return y; }
+    float Bottom() const { return y + h; }
+};
+
+inline bool Overlaps(float ax, float ay, float aw, float ah,
+                     float bx, float by, float bw, float bh) {
+    return ax < bx + bw && ax + aw > bx &&
+           ay < by + bh && ay + ah > by;
+}
+
+
+
 #endif
