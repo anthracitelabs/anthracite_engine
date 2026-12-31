@@ -20,65 +20,25 @@ For each sub-step, resolve the X-axis completely before moving on the Y-axis:
 * Internal Edge Snags: Resolving X and Y separately naturally prevents an entity from catching on flat seams between adjacent floor or wall tiles.
 * Slopes & One-Way Platforms: Handle one-way platforms only during downward Y resolution when the entity's previous bottom edge was above the tile's top edge. For slopes, evaluate surface height y(x) at the entity's horizontal center or leading edge during the Y pass.
 
-~~~~ cpp
-struct AABB {
-    float x, y, w, h; // Top-left position and size
-};
 
-void MoveAndCollide(AABB& box, float& vx, float& vy, float dt, float tileSize) {
-    float dx = vx * dt;
-    float dy = vy * dt;
-
-    float maxStep = std::min(box.w, box.h) * 0.5f;
-    int steps = std::max(1, (int)std::ceil(std::max(std::abs(dx), std::abs(dy)) / maxStep));
-
-    float stepX = dx / steps;
-    float stepY = dy / steps;
-    const float eps = 0.001f;
-
-    for (int s = 0; s < steps; ++s) {
-        // 1. Resolve X
-        box.x += stepX;
-        int minTX = (int)std::floor(box.x / tileSize);
-        int maxTX = (int)std::floor((box.x + box.w - eps) / tileSize);
-        int minTY = (int)std::floor(box.y / tileSize);
-        int maxTY = (int)std::floor((box.y + box.h - eps) / tileSize);
-
-        for (int ty = minTY; ty <= maxTY; ++ty) {
-            for (int tx = minTX; tx <= maxTX; ++tx) {
-                if (IsTileSolid(tx, ty)) {
-                    if (stepX > 0.0f) box.x = tx * tileSize - box.w;
-                    else if (stepX < 0.0f) box.x = (tx + 1) * tileSize;
-                    vx = 0.0f;
-                    stepX = 0.0f;
-                }
-            }
-        }
-
-        // 2. Resolve Y
-        box.y += stepY;
-        minTX = (int)std::floor(box.x / tileSize);
-        maxTX = (int)std::floor((box.x + box.w - eps) / tileSize);
-        minTY = (int)std::floor(box.y / tileSize);
-        maxTY = (int)std::floor((box.y + box.h - eps) / tileSize);
-
-        for (int ty = minTY; ty <= maxTY; ++ty) {
-            for (int tx = minTX; tx <= maxTX; ++tx) {
-                if (IsTileSolid(tx, ty)) {
-                    if (stepY > 0.0f) box.y = ty * tileSize - box.h;
-                    else if (stepY < 0.0f) box.y = (ty + 1) * tileSize;
-                    vy = 0.0f;
-                    stepY = 0.0f;
-                }
-            }
-        }
-    }
-}
-~~~~
 
 ## Moving Platforms
 
-To handle moving platforms in an axis-separated tilemap engine, update platforms first to carry riders and push intersecting entities, then run the entity's standard tilemap collision pass. Doing this in two distinct phases prevents jittery rider detachment and ensures entities pushed by a platform still collide cleanly with solid world tiles.
+To handle moving platforms in an axis-separated tilemap engine, 
+	* update platforms first to carry riders and push intersecting entities, 
+	* then run the entity's standard tilemap collision pass
+Doing this in two distinct phases prevents jittery rider detachment and ensures entities pushed by a platform still collide cleanly with solid world tiles.
+
+For a tilemap AABB controller, the ideal single-frame tick runs moving platforms -> sub-stepped X resolution -> sub-stepped Y resolution -> ground/corner forgiveness -> entity/trigger overlaps.
+
+1. Moving Platforms (Pre-Pass)
+
+• Carry riders first: Move each platform by plat_dx, plat_dy and apply that delta directly to any actor standing on it (or clinging to its side).
+• Push overlapping actors: If a moving platform sweeps into an actor, push the actor flush with the platform's leading edge—squishing/crushing them if that push drives them into a solid tile.
+
+2. Sub-stepped Tilemap AABB Resolution
+
+Compute the total movement dx = vx * dt and dy = vy * dt. If abs(dx) or abs(dy) exceeds half a tile (or a fraction of the actor's width/height), split the move into N equal sub-steps so fast movement never tunnels through single tiles.
 
 
 1. Frame Update Order
@@ -100,66 +60,8 @@ Never blindly add platformDx or platformDy directly to an entity's coordinates. 
 * Wall Scraping: If a horizontal platform carries a player into a static wall, the tilemap solver stops the player flush against the wall while the platform slides underneath them.
 * Crush Detection: After pushing an entity out of a moving platform and resolving against static tiles, check if the entity still overlaps the platform's new AABB. If it does, the entity is pinned between the platform and a solid tile—trigger your crush callback (damage, squish, or teleport).
 
-~~~~ cpp
-struct Platform {
-    AABB box;
-    float vx, vy;
-};
 
-void UpdatePlatforms(std::vector<Platform>& platforms, std::vector<Entity>& entities, float dt, float tileSize) {
-    const float eps = 0.01f;
-
-    for (auto& plat : platforms) {
-        float dx = plat.vx * dt;
-        float dy = plat.vy * dt;
-
-        // 1. Move X and check riders/pushes
-        AABB oldBox = plat.box;
-        plat.box.x += dx;
-
-        for (auto& ent : entities) {
-            bool wasRiding = ent.onGround &&
-                std::abs((ent.box.y + ent.box.h) - oldBox.y) <= eps &&
-                (ent.box.x + ent.box.w > oldBox.x) && (ent.box.x  0.0f) 
-                    ? (plat.box.x + plat.box.w) - ent.box.x 
-                    : plat.box.x - (ent.box.x + ent.box.w);
-                MoveEntityTilesOnly(ent, pushX, 0.0f, tileSize);
-
-                if (AABBOverlap(plat.box, ent.box)) {
-                    OnEntityCrushed(ent);
-                }
-            } else if (wasRiding) {
-                // Carry rider horizontally through tilemap
-                MoveEntityTilesOnly(ent, dx, 0.0f, tileSize);
-            }
-        }
-
-        // 2. Move Y and check riders/pushes
-        oldBox = plat.box;
-        plat.box.y += dy;
-
-        for (auto& ent : entities) {
-            bool wasRiding = ent.onGround &&
-                std::abs((ent.box.y + ent.box.h) - oldBox.y) <= eps &&
-                (ent.box.x + ent.box.w > oldBox.x) && (ent.box.x  0.0f) 
-                    ? (plat.box.y + plat.box.h) - ent.box.y 
-                    : plat.box.y - (ent.box.y + ent.box.h);
-                MoveEntityTilesOnly(ent, 0.0f, pushY, tileSize);
-
-                if (AABBOverlap(plat.box, ent.box)) {
-                    OnEntityCrushed(ent);
-                }
-            } else if (wasRiding && dy > 0.0f) {
-                // Only carry downward explicitly; upward movement already pushes via overlap
-                MoveEntityTilesOnly(ent, 0.0f, dy, tileSize);
-            }
-        }
-    }
-}
-~~~~
-
-
-Key Implementation Details
+## Key Implementation Details
 
 * Upward Y Movement: When a platform moves up (dy < 0), it naturally intersects the rider's feet and handles them via the push branch. Explicitly pulling the rider down when dy > 0 prevents the player from briefly losing onGround state and triggering fall animations every frame.
 * Include Platforms in Entity Solver: During step 3 (normal entity movement), treat moving platforms as solid AABBs alongside static tiles so jumping into the underside of a platform or walking into its side resolves cleanly.
@@ -217,3 +119,4 @@ Key Edge Cases to Watch
 * One-way platforms: Check vertical crossing (prev_bottom <= platform_top and curr_bottom >= platform_top) while moving downward, and ignore when jumping up or dropping through.
 * Platform crushing: If a moving platform pushes an entity into a solid static tile with nowhere to go, either eject the entity to a safe side, stop the platform, or trigger crush/hazard behavior.
 * Fixed timestep (dt): Run movement and collision steps on a fixed update tick so platform deltas and collision contacts stay deterministic.
+
