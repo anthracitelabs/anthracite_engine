@@ -1,6 +1,6 @@
 #include "opengl_test.h"
 
-const float BASE_H = 360.0f;
+const float BASE_H = 180.0f;
 
 void calculate_ortho(float screenWidth, float screenHeight)
 {
@@ -59,6 +59,8 @@ v2 ScreenToWorld2D_FlatPerspective(float px, float py,
 
 void gl_renderer_init(game_memory* Memory) 
 {
+	selected_tile_index = 0;
+	
 	game_state *GameState = (game_state *)Memory->PermanentStorage;
 	WorldVertices = (Vertex *)GameState->WorldGraphicsMemoryArena.Buffer;
 	UIVertices = (Vertex *)GameState->UIGraphicsMemoryArena.Buffer;
@@ -264,7 +266,7 @@ void gl_renderer_execute(game_memory* Memory, frame_buffer_dimensions* fb_dimens
 						  Rect item_rect = {x0, y0, cmd->w, cmd->h};
 						  float ui_scale = (float)fb_dimensions->window_height / BASE_H;
 						  v2 m = {(ScrollView->mouse_pos.x * (float)fb_dimensions->frame_buffer_width) / ui_scale, (ScrollView->mouse_pos.y * (float)fb_dimensions->frame_buffer_height) / ui_scale};
-						  if(PointInRect(m, item_rect))
+						  if(PointInRect(m, item_rect)) // hover check
 						  {
 							  r = 1.0f;
 							  g = 1.0f;
@@ -274,8 +276,9 @@ void gl_renderer_execute(game_memory* Memory, frame_buffer_dimensions* fb_dimens
 						  v2 selected_rect = {(ScrollView->mouse_pressed_pos.x * (float)fb_dimensions->frame_buffer_width) / ui_scale, (ScrollView->mouse_pressed_pos.y * (float)fb_dimensions->frame_buffer_height) / ui_scale};
 						  if(PointInRect(selected_rect, item_rect))
 						  {
-							  r = 0.2f;
-							  g = 0.5f;
+							  selected_tile_index = cmd->tileset_index;
+							  r = 0.1f;
+							  g = 0.1f;
 							  b = 0.9f;
 						  }
 						  
@@ -309,7 +312,6 @@ void gl_renderer_execute(game_memory* Memory, frame_buffer_dimensions* fb_dimens
 							
 						// if the click is on tileset it is a pick, otherwise it is a place tile command
 						// pick command is handled above in DRAW_UI command via ScrollView
-						SDL_Log("clicked at  %.1f, %.1f", click_coord.x, click_coord.y);
 						
 						v2 world_coords = ScreenToWorld2D_FlatPerspective(click_coord.x, click_coord.y,
                                      0.0f, 0.0f, fb_dimensions->frame_buffer_width, fb_dimensions->frame_buffer_height,
@@ -318,6 +320,7 @@ void gl_renderer_execute(game_memory* Memory, frame_buffer_dimensions* fb_dimens
 						SDL_Log("camera coord:   %.1f %.1f %.1f", cmd->camera_x, cmd->camera_y, cmd->camera_z);			 
 						SDL_Log("mouse click coord:   %.1f, %.1f", click_coord.x, click_coord.y);
 						SDL_Log("converted world coord:   %.1f, %.1f", world_coords.x, world_coords.y);
+						SDL_Log("selected tile : %d", selected_tile_index);
 			}
 						break;
 		}
