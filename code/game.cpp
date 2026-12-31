@@ -1,7 +1,7 @@
 #include "game_world.h"
 #include "industrial_tiles.h"
 #include "game_input.h"
-
+#include "physics_2d.h"
 
 void InitGame(game_memory* GameMemory, float dt)
 {	
@@ -28,17 +28,14 @@ void InitGame(game_memory* GameMemory, float dt)
 			UI_GRAPHICS_MEMORY_ARENA_SIZE,
 			(uint8_t *)GameMemory->PermanentStorage + GameMemory->PermanentStorageSize + COMMAND_BUFFER_ARENA_SIZE + WORLD_GRAPHICS_MEMORY_ARENA_SIZE);
 
+	MovingPlatform = PushStruct(&GameState->WorldArena, platform_entity);
+	InitializeAABB(&MovingPlatform->box, {34.0f, 30.0f}, {4.0f, 1.0f});
+	MovingPlatform->V = {10.0f, 10.0f};
+	
 	// For a single object
 	Hero = PushStruct(&GameState->WorldArena, hero_entity);
 	Hero->Health = 100;
-	Hero->box.center.x = 32.0f;
-	Hero->box.center.y = 37.0f;
-	Hero->box.center.x = Hero->box.center.x;
-	Hero->box.center.y = Hero->box.center.y;
-	Hero->box.halfW = 1.0;
-	Hero->box.halfH = 1.0;
-	Hero->pre_pos.x = Hero->box.center.x;
-	Hero->pre_pos.y = Hero->box.center.y;
+	InitializeAABB(&Hero->box, {32.0f, 37.0f}, {1.0f, 1.0f});
 	Hero->V.x = 0.0f;
 	Hero->V.y = 0.0f;
 	Hero->onGround = true;
@@ -106,11 +103,6 @@ void InitGame(game_memory* GameMemory, float dt)
 	GameState->Image->height = temp.height;
 	// TODO Contents should be copied to memory arena!!!!
 			
-	DEBUG_INITIALIZE_TILESET((unsigned char *)GameState->Image->Contents, GameState->Image->width, GameState->Image->height);
-#if ENABLE_DEBUG_OVERLAY
-	atlas_width = GameState->Image->width;
-	atlas_height = GameState->Image->height;
-#endif
 	/*if(Image.Contents)
 	  {
 	  GameMemory->FreePNG((unsigned char*)temp.Contents);
@@ -156,13 +148,6 @@ void TweakParameters()
 	// Steeper positive gravity when button is released early
 	Hero->earlyReleaseGravity = Hero->ascentGravity * 2.5f;
 }
-
-void ShowTilePicker()
-{	
-	int selected_index = -1;
-	float display_scale = 2.0f;
-	DEBUG_DRAW_TILE_PICKER(16, 16, display_scale, &selected_index);
-}
 #endif
 
 void GameFrame(game_memory* Memory, game_input* Input, UIScrollView* ScrollView)
@@ -186,8 +171,13 @@ void GameFrame(game_memory* Memory, game_input* Input, UIScrollView* ScrollView)
 			InputResults.camera_move_dir.y /= camera_length;
 		}
 
-		Hero->pre_pos = Hero->box.center;
-
+		Hero->box.pre_center = Hero->box.center;
+		MovingPlatform->box.pre_center = MovingPlatform->box.center;
+		
+		// Update moving platforms first
+		MovingPlatform->box.center.x += InputResults.camera_move_dir.x * MovingPlatform->V.x * GameState->dt;
+		MovingPlatform->box.center.y += (-1.0f * InputResults.camera_move_dir.y) * MovingPlatform->V.y * GameState->dt;
+		
 		// 1. Update Coyote Time and Jump Buffer timers
 		if (Hero->onGround) {
 			Hero->coyoteTimer = Hero->coyoteTimerDuration;
@@ -337,8 +327,19 @@ void build_render_frame(game_memory* Memory, float alpha, float elapsedTime)
 		}
 			
 		// interpolate Hero position
-		float x = Hero->box.center.x * alpha + Hero->pre_pos.x * (1.0f - alpha);
-		float y = Hero->box.center.y * alpha + Hero->pre_pos.y * (1.0f - alpha);
+		float x_platform = MovingPlatform->box.center.x * alpha + MovingPlatform->box.pre_center.x * (1.0f - alpha);
+		float y_platform = MovingPlatform->box.center.y * alpha + MovingPlatform->box.pre_center.y * (1.0f - alpha);
+		
+		CmdDrawRectangle* rectPlatform = CMD_PUSH(&GameState->CommandBufferArena, CMD_DRAW_RECTANGLE, CmdDrawRectangle);
+		*rectPlatform = { x_platform - MovingPlatform->box.halfW, (ROW_TILE_COUNT * TILE_WIDTH) - (y_platform + MovingPlatform->box.halfH), 	// TODO: fix the upside down Tile coordinates! (this is all because of Tileset array layout)
+					MovingPlatform->box.halfW * 2.0f, MovingPlatform->box.halfH * 2.0f, 
+					IndustrialTileset[360], 
+					true,
+					0.2f, 0.5f, 0.3f, 1.0f };
+		
+		// interpolate Hero position
+		float x = Hero->box.center.x * alpha + Hero->box.pre_center.x * (1.0f - alpha);
+		float y = Hero->box.center.y * alpha + Hero->box.pre_center.y * (1.0f - alpha);
 		
 		CmdDrawRectangle* rect1 = CMD_PUSH(&GameState->CommandBufferArena, CMD_DRAW_RECTANGLE, CmdDrawRectangle);
 		*rect1 = { x - Hero->box.halfW, (ROW_TILE_COUNT * TILE_WIDTH) - (y + Hero->box.halfH), 	// TODO: fix the upside down Tile coordinates! (this is all because of Tileset array layout)
@@ -361,8 +362,8 @@ void build_render_frame(game_memory* Memory, float alpha, float elapsedTime)
 			*tile_rect = { tile_x, tile_y, (float)IndustrialTileset[i].w, (float)IndustrialTileset[i].h, IndustrialTileset[360], 0.62f, 0.125f, 0.94f, 1.0f };
 			
 			CmdDrawUI* tile_frame = CMD_PUSH(&GameState->CommandBufferArena, CMD_DRAW_UI, CmdDrawUI);
-			*tile_frame = { tile_x, tile_y, (float)IndustrialTileset[i].w, (float)IndustrialTileset[i].h, IndustrialTileset[i], 1.0f, 1.0f, 1.0f, 1.0f };
-
+			*tile_frame = { tile_x, tile_y, (float)IndustrialTileset[i].w, (float)IndustrialTileset[i].h, IndustrialTileset[i], 1.0f, 1.0f, 1.0f, 1.0f, (uint32)i };
+			
 			tile_x += IndustrialTileset[i].w;
 			if(IndustrialTileset[i].h > max_height)
 			{
