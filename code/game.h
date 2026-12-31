@@ -12,13 +12,19 @@
 
 struct AABB {
 	v2 center;	// Center position (world units)
+	v2 pre_center;	
 	float halfW, halfH;	//Half extent
+};
+
+struct platform_entity
+{
+	AABB box;
+	v2 V;
 };
 
 struct hero_entity
 {
 	AABB box;
-	v2 pre_pos;
 	
 	bool faceRight;
 	
@@ -71,6 +77,7 @@ struct camera
 };
 
 
+platform_entity *MovingPlatform;
 hero_entity *Hero;
 camera *Camera;
 

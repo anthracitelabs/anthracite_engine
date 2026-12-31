@@ -109,29 +109,6 @@ void InitGame(game_memory* GameMemory, float dt)
 	  }*/
 }
 
-/* 	• Higher decel than accel: Makes stopping feel crisp while keeping startup smooth.
-	• Equal accel and decel: Gives a more uniform, natural slide in and out of movement.
-	• Air vs. ground: Swap in lower airAccel and airDecel values when airborne so mid-air control feels distinct from ground movement.
- */
- float move_toward(float current, float target, float max_delta) {
-    if (current < target) {
-        return (current + max_delta < target) ? current + max_delta : target;
-    }
-    if (current > target) {
-        return (current - max_delta > target) ? current - max_delta : target;
-    }
-    return target;
-}
-
-void update_horizontal_velocity(hero_entity* Hero, float input_x, float dt) {
-    const float max_speed = Hero->moveSpeed;
-    const float accel = Hero->horizontalAcceleration;
-    const float decel = Hero->horizontalDeceleration;
-
-    float target_vx = input_x * max_speed;
-    float rate = (input_x != 0.0f) ? accel : decel;
-    Hero->V.x = move_toward(Hero->V.x, target_vx, rate * dt);
-}
 
 #if ENABLE_DEBUG_OVERLAY
 void TweakParameters()
@@ -246,16 +223,13 @@ void GameFrame(game_memory* Memory, game_input* Input, UIScrollView* ScrollView)
 		Camera->pos.x = Hero->box.center.x;
 		Camera->pos.y = ROW_TILE_COUNT * TILE_HEIGHT - Hero->box.center.y;
 
-		//InputResults.mouse_pos.x *= 800.0f;
-		//InputResults.mouse_pos.y *= 600.0f;
-		//SDL_Log("Mouse: x=%.1f y=%.1f", mouse_pos.x, mouse_pos.y);
 		// write_sound_output_buffer();
 
 		// write_render_buffer();
 		//RenderGame(GameState);
 
-    	UpdatePlayerAnimation(Hero); // Select Animation (read final entity flags and velocities to pick the clip)
-    	UpdateAnimator(&Hero->anim, clips, GameState->dt); // Advance Frame Timer (increment timer by dt and step currentFrame)
+    		UpdatePlayerAnimation(Hero); // Select Animation (read final entity flags and velocities to pick the clip)
+    		UpdateAnimator(&Hero->anim, clips, GameState->dt); // Advance Frame Timer (increment timer by dt and step currentFrame)
 
 		if(InputResults.mouse_pressed)
 		{

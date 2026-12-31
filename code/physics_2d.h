@@ -40,24 +40,6 @@ static void InitializeAABB(AABB* box, v2 center, v2 dimensions)
 }
 
 
-
-
-
-struct MovingPlatform {
-    float x = 0.0f;
-    float y = 0.0f;
-    float w = 32.0f;
-    float h = 8.0f;
-    float vx = 0.0f;
-    float vy = 0.0f;
-    bool oneWay = false;
-
-    float Left()   const { return x; }
-    float Right()  const { return x + w; }
-    float Top()    const { return y; }
-    float Bottom() const { return y + h; }
-};
-
 inline bool Overlaps(float ax, float ay, float aw, float ah,
                      float bx, float by, float bw, float bh) {
     return ax < bx + bw && ax + aw > bx &&
@@ -65,5 +47,28 @@ inline bool Overlaps(float ax, float ay, float aw, float ah,
 }
 
 
+/* 	• Higher decel than accel: Makes stopping feel crisp while keeping startup smooth.
+	• Equal accel and decel: Gives a more uniform, natural slide in and out of movement.
+	• Air vs. ground: Swap in lower airAccel and airDecel values when airborne so mid-air control feels distinct from ground movement.
+ */
+ float move_toward(float current, float target, float max_delta) {
+    if (current < target) {
+        return (current + max_delta < target) ? current + max_delta : target;
+    }
+    if (current > target) {
+        return (current - max_delta > target) ? current - max_delta : target;
+    }
+    return target;
+}
+
+void update_horizontal_velocity(hero_entity* Hero, float input_x, float dt) {
+    const float max_speed = Hero->moveSpeed;
+    const float accel = Hero->horizontalAcceleration;
+    const float decel = Hero->horizontalDeceleration;
+
+    float target_vx = input_x * max_speed;
+    float rate = (input_x != 0.0f) ? accel : decel;
+    Hero->V.x = move_toward(Hero->V.x, target_vx, rate * dt);
+}
 
 #endif
